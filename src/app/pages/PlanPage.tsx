@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { executionGoalSchema } from "@pear-agent/core";
-import { useExecutionSession, usePearContext } from "@pear-agent/react";
+import { PEAR_CONTEXT_HEADER, useExecutionSession, usePearContext } from "@pear-agent/react";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -8,7 +8,7 @@ import {
   type PresentationNormalizedInput,
 } from "../../domain/domain";
 import { buildPresentationPlan } from "../../domain/plan";
-import { pearConfig } from "../../pear.config";
+import { getPearContext, pearConfig } from "../../pear.config";
 import { links } from "../navigation";
 
 type Slide = PresentationNormalizedInput["slides"][number];
@@ -140,7 +140,10 @@ export function PlanPage({ planId }: { planId: string }) {
     try {
       const response = await fetch(`${pearConfig.apiBaseUrl}/presentation/drafts`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          [PEAR_CONTEXT_HEADER]: JSON.stringify(getPearContext()),
+        },
         body: JSON.stringify(deck),
       });
       const body = (await response.json()) as {

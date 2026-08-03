@@ -13,6 +13,7 @@ import {
   allowAllAuthorize,
   createPearWorker,
   D1CompileRepository,
+  resolvePearContextFromHeader,
   runPlanCompileJob,
   type AuthorizeFn,
   type PearEnv,
@@ -287,7 +288,10 @@ async function handlePresentationDrafts(request: Request, env: PresentationEnv):
 }
 
 export default {
-  fetch(request: Request, env: PresentationEnv, context: ExecutionContext) {
+  async fetch(request: Request, env: PresentationEnv, context: ExecutionContext) {
+    const localDevelopment = env.PEAR_INSECURE_ALLOW_ALL === "true";
+    const authorize = localDevelopment ? allowAllAuthorize : denyAllAuthorize;
+    const worker = localDevelopment ? localDevelopmentWorker : lockedWorker;
     const url = new URL(request.url);
     if (url.pathname === "/presentation/drafts") {
       if (request.method !== "POST") {
@@ -296,15 +300,24 @@ export default {
           headers: { "content-type": "application/json" },
         });
       }
-      if (env.PEAR_INSECURE_ALLOW_ALL !== "true") {
-        return new Response(JSON.stringify({ error: "Authorization is not configured" }), {
-          status: 401,
+      try {
+        const requestContext = resolvePearContextFromHeader(request);
+        await authorize({ type: "plan.create", domainId: presentationDomain.id }, requestContext);
+      } catch (caught) {
+        const status =
+          caught &&
+          typeof caught === "object" &&
+          "status" in caught &&
+          typeof caught.status === "number"
+            ? caught.status
+            : 403;
+        return new Response(JSON.stringify({ error: "Not authorized" }), {
+          status,
           headers: { "content-type": "application/json" },
         });
       }
       return handlePresentationDrafts(request, env);
     }
-    const worker = env.PEAR_INSECURE_ALLOW_ALL === "true" ? localDevelopmentWorker : lockedWorker;
     return worker.fetch(request, env, context);
   },
 };
