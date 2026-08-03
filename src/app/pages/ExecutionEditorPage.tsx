@@ -41,6 +41,7 @@ export function ExecutionEditorPage({ sessionId }: { sessionId: string }) {
   const [replanning, setReplanning] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bulletDraft, setBulletDraft] = useState<string | null>(null);
+  const [eventSyncFailed, setEventSyncFailed] = useState(false);
   const draggedId = useRef<string | null>(null);
   const undoTimer = useRef<number | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
@@ -68,28 +69,40 @@ export function ExecutionEditorPage({ sessionId }: { sessionId: string }) {
         .catch(() => undefined)
         .then(async () => {
           await client.putNormalizedInput(sessionId, snapshot);
-          if (reportOutline && snapshot.slides.length > 0) {
-            await client.reportDomainEvent(sessionId, {
-              domainType: "outline_updated",
-              payload: { slides: snapshot.slides.map(({ id, title }) => ({ id, title })) },
-            });
-          }
-          if (reportConstraint) {
-            await client.reportDomainEvent(sessionId, {
-              domainType: "constraint_changed",
-              payload: {
-                note: `目的: ${snapshot.purpose}; 対象者: ${snapshot.audience}; 時間: ${snapshot.durationMinutes}分`,
-              },
-            });
+          try {
+            if (reportOutline && snapshot.slides.length > 0) {
+              await client.reportDomainEvent(sessionId, {
+                domainType: "outline_updated",
+                payload: { slides: snapshot.slides.map(({ id, title }) => ({ id, title })) },
+              });
+            }
+            if (reportConstraint) {
+              await client.reportDomainEvent(sessionId, {
+                domainType: "constraint_changed",
+                payload: {
+                  note: `目的: ${snapshot.purpose}; 対象者: ${snapshot.audience}; 時間: ${snapshot.durationMinutes}分`,
+                },
+              });
+            }
+            return null;
+          } catch (caught) {
+            return caught instanceof Error ? caught.message : String(caught);
           }
         })
-        .then(() => {
+        .then((eventError) => {
           if (generation !== saveGeneration.current) return;
           setDirty(false);
-          setOutlineDirty(false);
-          setConstraintDirty(false);
           setSaveState("saved");
           setSavedAt(new Date());
+          if (eventError) {
+            setEventSyncFailed(true);
+            setError(`保存は完了しましたが、制作イベントを記録できませんでした: ${eventError}`);
+          } else {
+            setOutlineDirty(false);
+            setConstraintDirty(false);
+            setEventSyncFailed(false);
+            setError(null);
+          }
         })
         .catch((caught: unknown) => {
           if (generation !== saveGeneration.current) return;
@@ -355,6 +368,18 @@ export function ExecutionEditorPage({ sessionId }: { sessionId: string }) {
           {saveState === "error" && (
             <button type="button" className="text-button" onClick={() => setDirty(true)}>
               再試行
+            </button>
+          )}
+          {eventSyncFailed && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setEventSyncFailed(false);
+                setDirty(true);
+              }}
+            >
+              イベントを再送
             </button>
           )}
           <button
@@ -648,16 +673,12 @@ export function ExecutionEditorPage({ sessionId }: { sessionId: string }) {
                 max={480}
                 value={deck.durationMinutes}
                 onChange={(event) => {
-                  const durationMinutes = Number(event.target.value);
-                  if (
-                    Number.isInteger(durationMinutes) &&
-                    durationMinutes >= 1 &&
-                    durationMinutes <= 480
-                  ) {
-                    mutateDeck((current) => ({ ...current, durationMinutes }), {
-                      constraint: true,
-                    });
-                  }
+                  const parsed = Number(event.target.value);
+                  if (!Number.isInteger(parsed)) return;
+                  const durationMinutes = Math.min(480, Math.max(1, parsed));
+                  mutateDeck((current) => ({ ...current, durationMinutes }), {
+                    constraint: true,
+                  });
                 }}
               />
             </label>
