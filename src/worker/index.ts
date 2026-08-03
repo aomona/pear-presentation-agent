@@ -279,9 +279,25 @@ async function handlePresentationDrafts(request: Request, env: PresentationEnv):
       headers: { "content-type": "application/json" },
     });
   } catch (error) {
-    console.error("Draft generation failed", error);
+    const name = error instanceof Error ? error.name : "UnknownError";
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("Draft generation failed", { name, message });
+    const statusCandidate =
+      error && typeof error === "object"
+        ? "statusCode" in error
+          ? error.statusCode
+          : "status" in error
+            ? error.status
+            : undefined
+        : undefined;
+    const status =
+      statusCandidate === 429
+        ? 429
+        : typeof statusCandidate === "number" && statusCandidate >= 500
+          ? 503
+          : 500;
     return new Response(JSON.stringify({ error: "Draft generation failed" }), {
-      status: 500,
+      status,
       headers: { "content-type": "application/json" },
     });
   }
