@@ -1,162 +1,174 @@
-import { usePlanCompiler } from "@pear-agent/react";
-import { useEffect, useMemo, useState } from "react";
+import { executionGoalSchema } from "@pear-agent/core";
+import { usePearContext, usePlanCompiler } from "@pear-agent/react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  presentationCompileInputSchema,
+  presentationNormalizedInputSchema,
+} from "../../domain/domain";
+import { buildPresentationPlan } from "../../domain/plan";
 import { links } from "../navigation";
 
+const DEFAULT_TASKS = [
+  ["ブリーフ作成", "目的、対象者、核心メッセージを整理する"],
+  ["アウトライン作成", "発表時間に収まるスライド構成を設計する"],
+  ["ドラフト作成", "各スライドの本文とノートを作成する"],
+  ["レビュー", "一貫性、明確さ、時間配分を確認する"],
+  ["リハーサル", "発表を通して最終調整する"],
+] as const;
+
 export function InputPage({ planId }: { planId: string }) {
+  const { client } = usePearContext();
   const compiler = usePlanCompiler(planId);
-  const [request, setRequest] = useState("Turn this source material into a clear execution plan.");
-  const [source, setSource] = useState("");
-  const [url, setUrl] = useState("");
+  const [purpose, setPurpose] = useState("PEAR Runtimeの価値を紹介する");
+  const [audience, setAudience] = useState("実行支援アプリを開発するエンジニア");
+  const [durationMinutes, setDurationMinutes] = useState(10);
+  const [context, setContext] = useState("Plan → Execute → Assess → Replan の流れを具体例で示す");
+  const [slideCount, setSlideCount] = useState<string>("8");
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [manualCreating, setManualCreating] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
+  const sourceAdded = useRef(false);
   const clarification = compiler.result?.clarification;
 
-  useEffect(() => {
-    // Drop answers from a previous clarification round (server requires exact key set).
-    setAnswers({});
-  }, [clarification?.id]);
+  useEffect(() => setAnswers({}), [clarification?.id]);
 
-  const hasReadySource = useMemo(() => {
-    const sources = compiler.inspector?.sources ?? [];
-    return sources.some((item) => item.status === "ready" || item.status === "pending");
-  }, [compiler.inspector?.sources]);
+  const compileInput = useMemo(
+    () =>
+      presentationCompileInputSchema.safeParse({
+        purpose,
+        audience,
+        durationMinutes,
+        context: context.trim() || undefined,
+        slideCount: slideCount.trim() ? Number(slideCount) : undefined,
+      }),
+    [audience, context, durationMinutes, purpose, slideCount],
+  );
 
-  const canCompile =
-    compiler.status !== "loading" &&
-    request.trim().length > 0 &&
-    (source.trim().length > 0 || url.trim().length > 0 || hasReadySource);
-
-  async function ensureSources() {
-    // Only add when the field has content; clear after success so recompile does not duplicate.
-    if (source.trim()) {
-      await compiler.addTextSource({ label: "Brief", content: source.trim() });
-      setSource("");
-    }
-    if (url.trim()) {
-      await compiler.addUrlSource({ url: url.trim() });
-      setUrl("");
-    }
+  async function ensureBriefSource() {
+    if (sourceAdded.current) return;
+    await compiler.addTextSource({
+      label: "Presentation brief",
+      content: JSON.stringify(compileInput.success ? compileInput.data : {}),
+      mediaType: "application/json",
+    });
+    sourceAdded.current = true;
   }
 
   async function compile() {
-    await ensureSources();
-    const result = await compiler.compile({ request });
+    if (!compileInput.success) return;
+    await ensureBriefSource();
+    const result = await compiler.compile(compileInput.data);
     if (result.artifact) window.location.hash = links.plan(planId).slice(1);
   }
 
   async function continueCompile() {
-    if (!clarification) return;
-    const scopedAnswers = Object.fromEntries(
-      clarification.questions.map((question) => [question.id, answers[question.id]?.trim() ?? ""]),
-    );
-    const result = await compiler.answerAndCompile(clarification.id, scopedAnswers, { request });
+    if (!clarification || !compileInput.success) return;
+    const result = await compiler.answerAndCompile(clarification.id, answers, compileInput.data);
     if (result.artifact) window.location.hash = links.plan(planId).slice(1);
   }
 
+  async function createManually() {
+    if (!compileInput.success) return;
+    setManualCreating(true);
+    setManualError(null);
+    try {
+      const artifact = await client.getPlan(planId);
+      const sourceRefs = [{ sourceId: "user-input" }];
+      const normalized = presentationNormalizedInputSchema.parse({
+        deckTitle: artifact.title ?? "新しいプレゼンテーション",
+        brief: [compileInput.data.purpose, compileInput.data.context].filter(Boolean).join(" — "),
+        ...compileInput.data,
+        slides: [
+          {
+            id: crypto.randomUUID(),
+            title: "タイトルを入力",
+            bullets: [],
+            speakerNotes: "",
+            isManualEdit: true,
+          },
+        ],
+        productionTasks: DEFAULT_TASKS.map(([title, description]) => ({
+          title,
+          description,
+          sourceRefs,
+        })),
+      });
+      const plan = buildPresentationPlan(executionGoalSchema.parse(artifact.goal), normalized);
+      await client.updatePlan(planId, {
+        normalizedInput: normalized,
+        plan,
+        summary: "手動作成用のアウトラインを開始",
+      });
+      window.location.hash = links.plan(planId).slice(1);
+    } catch (caught) {
+      setManualError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setManualCreating(false);
+    }
+  }
+
   return (
-    <section className="page-stack">
+    <section className="page-stack brief-page">
       <div className="page-heading">
-        <span className="step-number">02</span>
         <div>
-          <p className="eyebrow">Sources → Compile</p>
-          <h1>自然言語から実行計画へ。</h1>
-          <p>テキスト、公開 URL、PDF・Markdown・JSON を一つの durable artifact にまとめます。</p>
+          <p className="eyebrow">Brief</p>
+          <h1>誰に、何を、何分で伝えますか？</h1>
+          <p>入力内容からアウトラインと制作計画を作成します。本文は構成確認後に生成します。</p>
         </div>
       </div>
-      <div className="workspace-grid">
-        <div className="panel form-stack">
-          <label htmlFor="request">What should PEAR accomplish?</label>
-          <textarea
-            id="request"
-            rows={3}
-            value={request}
-            onChange={(event) => setRequest(event.target.value)}
-          />
-          <label htmlFor="source">Source text</label>
-          <textarea
-            id="source"
-            rows={10}
-            value={source}
-            onChange={(event) => setSource(event.target.value)}
-            placeholder="Describe the outcome, constraints, context, and useful facts here."
-          />
-          <label htmlFor="url">Public source URL (optional)</label>
-          <input
-            id="url"
-            type="url"
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://…"
-          />
-          <label className="file-button">
-            Add PDF / text file
-            <input
-              type="file"
-              accept=".pdf,.txt,.md,.json"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void compiler.addFileSource(file).catch(() => {});
-                event.target.value = "";
-              }}
-            />
+
+      <div className="panel form-stack">
+        <label htmlFor="purpose">目的</label>
+        <textarea id="purpose" value={purpose} onChange={(event) => setPurpose(event.target.value)} rows={3} />
+        <label htmlFor="audience">対象者</label>
+        <input id="audience" value={audience} onChange={(event) => setAudience(event.target.value)} />
+        <div className="form-grid two-columns">
+          <label>
+            発表時間（分）
+            <input type="number" min={1} max={480} value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))} />
           </label>
-          <button
-            disabled={!canCompile}
-            onClick={() => {
-              void compile().catch(() => {});
-            }}
-          >
-            {compiler.status === "loading" ? "Compiling…" : "Compile with AI"}
-          </button>
-          {clarification && (
-            <div className="clarification-box">
-              <p className="eyebrow">Clarification required</p>
-              {clarification.questions.map((question) => (
-                <label key={question.id}>
-                  {question.question}
-                  <input
-                    value={answers[question.id] ?? ""}
-                    onChange={(event) =>
-                      setAnswers((current) => ({ ...current, [question.id]: event.target.value }))
-                    }
-                  />
-                </label>
-              ))}
-              <button
-                disabled={
-                  compiler.status === "loading" ||
-                  !clarification.questions.every((question) => answers[question.id]?.trim())
-                }
-                onClick={() => {
-                  void continueCompile().catch(() => {});
-                }}
-              >
-                Continue compile
-              </button>
-            </div>
-          )}
-          {compiler.error && <p className="error-message">{compiler.error.message}</p>}
+          <label>
+            スライド枚数（任意）
+            <input type="number" min={1} max={200} value={slideCount} onChange={(event) => setSlideCount(event.target.value)} placeholder="自動" />
+          </label>
         </div>
-        <aside className="panel artifact-inspector">
-          <p className="eyebrow">Artifact inspector</p>
-          <h2>Durable compile trace</h2>
-          <p>{compiler.inspector?.sources.length ?? 0} sources</p>
-          <p>{compiler.inspector?.jobs.length ?? 0} compile jobs</p>
-          <p>{compiler.inspector?.generations.length ?? 0} model generations</p>
-          <ul className="source-list">
-            {(compiler.inspector?.sources ?? []).map((item) => (
-              <li key={item.id}>
-                {item.label} <span className="muted">({item.kind})</span>
-              </li>
-            ))}
-          </ul>
-          <button
-            className="secondary"
-            onClick={() => void compiler.refreshInspector().catch(() => {})}
-          >
-            Refresh
+        <label htmlFor="context">補足</label>
+        <textarea id="context" value={context} onChange={(event) => setContext(event.target.value)} rows={4} />
+        {!compileInput.success && <p className="error-message" role="alert">目的・対象者・時間を確認してください。</p>}
+      </div>
+
+      {clarification && (
+        <div className="panel form-stack" aria-live="polite">
+          <h2>構成を決めるために確認してください</h2>
+          {clarification.questions.map((item) => (
+            <label key={item.id}>
+              {item.question}
+              <textarea value={answers[item.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [item.id]: event.target.value }))} />
+            </label>
+          ))}
+          <button type="button" disabled={compiler.status === "loading" || clarification.questions.some((item) => !(answers[item.id] ?? "").trim())} onClick={() => void continueCompile()}>
+            回答して続ける
           </button>
-        </aside>
+        </div>
+      )}
+
+      {(compiler.error || manualError) && (
+        <div className="panel error-message" role="alert">
+          <strong>AIでの作成を完了できませんでした。</strong>
+          <p>{compiler.error?.message ?? manualError}</p>
+          <p>APIキーが未設定でも、手動での作成は引き続き利用できます。</p>
+        </div>
+      )}
+
+      <div className="button-row end">
+        <a className="button secondary" href={links.plans()}>一覧へ戻る</a>
+        <button type="button" className="secondary-button" disabled={!compileInput.success || manualCreating} onClick={() => void createManually()}>
+          {manualCreating ? "準備中…" : "手動で作成"}
+        </button>
+        <button type="button" disabled={!compileInput.success || compiler.status === "loading"} onClick={() => void compile()}>
+          {compiler.status === "loading" ? "アウトラインを作成中…" : "AIでアウトラインを作成"}
+        </button>
       </div>
     </section>
   );

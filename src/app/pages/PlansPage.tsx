@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { usePearContext } from "@pear-agent/react";
+import { useState } from "react";
 
 import { buildPresentationGoal } from "../../domain/plan";
 import { pearConfig } from "../../pear.config";
@@ -8,7 +8,7 @@ import { links } from "../navigation";
 
 export function PlansPage() {
   const { client } = usePearContext();
-  const [title, setTitle] = useState("Launch my project");
+  const [title, setTitle] = useState("PEAR Runtimeの紹介");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const plans = useQuery({
@@ -36,50 +36,49 @@ export function PlansPage() {
   }
 
   return (
-    <section className="page-stack">
+    <section className="page-stack library-page">
       <div className="page-heading">
-        <span className="step-number">01</span>
         <div>
-          <p className="eyebrow">Plan library</p>
-          <h1>Choose work worth finishing.</h1>
-          <p>Create a durable plan, shape its inputs, then execute it step by step.</p>
+          <p className="eyebrow">Presentation library</p>
+          <h1>伝わる構成を、実行できる計画に。</h1>
+          <p>目的と対象者からアウトラインを作り、制作の進捗と再計画まで管理します。</p>
         </div>
       </div>
 
-      <div className="panel create-row">
-        <label htmlFor="plan-title">New plan title</label>
-        <form
-          className="inline-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void createDraft();
-          }}
-        >
+      <form
+        className="panel create-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void createDraft();
+        }}
+      >
+        <label htmlFor="deck-title">新しいプレゼンテーション</label>
+        <div className="inline-form">
           <input
-            id="plan-title"
+            id="deck-title"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Launch my project"
+            placeholder="プレゼンテーション名"
           />
           <button type="submit" disabled={creating || !title.trim()}>
-            {creating ? "Creating…" : "Create plan"}
+            {creating ? "作成中…" : "新規作成"}
           </button>
-        </form>
-        {error && <p className="error-message">{error}</p>}
-      </div>
+        </div>
+        {error && <p className="error-message" role="alert">{error}</p>}
+      </form>
 
       <div className="plan-grid" aria-live="polite">
-        {plans.isLoading && <div className="panel muted">Loading plans…</div>}
+        {plans.isLoading && <div className="panel muted">読み込み中…</div>}
         {plans.isError && <div className="panel error-message">{plans.error.message}</div>}
         {plans.data?.length === 0 && (
-          <div className="panel empty-state">No plans yet. Create your first one above.</div>
+          <div className="panel empty-state">まだプレゼンテーションがありません。最初の1件を作成してください。</div>
         )}
         {plans.data?.map((plan) => (
           <a className="plan-card" href={links.input(plan.id)} key={plan.id}>
             <span className={`status status-${plan.status}`}>{plan.status}</span>
-            <h2>{plan.title ?? "Untitled plan"}</h2>
-            <p>Version {plan.version}</p>
-            <span className="text-link">Open plan →</span>
+            <h2>{plan.title ?? "名称未設定"}</h2>
+            <p>バージョン {plan.version}</p>
+            <span className="text-link">開く →</span>
           </a>
         ))}
       </div>

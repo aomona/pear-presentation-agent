@@ -4,7 +4,9 @@ export type Route =
   | { page: "plans" }
   | { page: "input"; planId: string }
   | { page: "plan"; planId: string }
-  | { page: "execute"; sessionId: string };
+  | { page: "edit"; sessionId: string }
+  | { page: "present"; sessionId: string }
+  | { page: "presenter"; sessionId: string };
 
 function readRoute(): Route {
   const parts = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -15,7 +17,10 @@ function readRoute(): Route {
     return { page: "plan", planId: decodeURIComponent(parts[1]) };
   }
   if (parts[0] === "sessions" && parts[1]) {
-    return { page: "execute", sessionId: decodeURIComponent(parts[1]) };
+    const sessionId = decodeURIComponent(parts[1]);
+    if (parts[2] === "present") return { page: "present", sessionId };
+    if (parts[2] === "presenter") return { page: "presenter", sessionId };
+    return { page: "edit", sessionId };
   }
   return { page: "plans" };
 }
@@ -34,5 +39,7 @@ export const links = {
   plans: () => "#/plans",
   input: (planId: string) => `#/plans/${encodeURIComponent(planId)}/input`,
   plan: (planId: string) => `#/plans/${encodeURIComponent(planId)}/review`,
-  execute: (sessionId: string) => `#/sessions/${encodeURIComponent(sessionId)}`,
+  execute: (sessionId: string) => `#/sessions/${encodeURIComponent(sessionId)}/edit`,
+  audience: (sessionId: string) => `#/sessions/${encodeURIComponent(sessionId)}/present`,
+  presenter: (sessionId: string) => `#/sessions/${encodeURIComponent(sessionId)}/presenter`,
 };

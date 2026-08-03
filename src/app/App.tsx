@@ -1,12 +1,18 @@
+import { pearConfig } from "../pear.config";
 import { links, useRoute } from "./navigation";
-import { ExecutePage } from "./pages/ExecutePage";
+import { ExecutionEditorPage } from "./pages/ExecutionEditorPage";
 import { InputPage } from "./pages/InputPage";
 import { PlanPage } from "./pages/PlanPage";
 import { PlansPage } from "./pages/PlansPage";
-import { pearConfig } from "../pear.config";
+import { PresentationAudiencePage } from "./pages/PresentationAudiencePage";
+import { PresentationPresenterPage } from "./pages/PresentationPresenterPage";
 
 export function App() {
   const route = useRoute();
+
+  if (route.page === "edit") return <ExecutionEditorPage sessionId={route.sessionId} />;
+  if (route.page === "present") return <PresentationAudiencePage sessionId={route.sessionId} />;
+  if (route.page === "presenter") return <PresentationPresenterPage sessionId={route.sessionId} />;
 
   return (
     <div className="app-shell">
@@ -21,7 +27,6 @@ export function App() {
         {route.page === "plans" && <PlansPage />}
         {route.page === "input" && <InputPage planId={route.planId} />}
         {route.page === "plan" && <PlanPage planId={route.planId} />}
-        {route.page === "execute" && <ExecutePage sessionId={route.sessionId} />}
       </main>
     </div>
   );
