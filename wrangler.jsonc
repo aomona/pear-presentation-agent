@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "pear-minimal-starter",
+  "name": "pear-presentation-agent",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-07-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -25,7 +25,7 @@
   ],
   "workflows": [
     {
-      "name": "pear-plan-compile",
+      "name": "pear-presentation-compile",
       "binding": "PLAN_COMPILE_WORKFLOW",
       "class_name": "PlanCompileWorkflow",
     },
@@ -33,15 +33,15 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "pear-minimal-starter",
-      "database_id": "local-pear-minimal-starter",
+      "database_name": "pear-presentation-agent",
+      "database_id": "local-pear-presentation-agent",
       "migrations_dir": "migrations",
     },
   ],
   "r2_buckets": [
     {
       "binding": "RAW_INPUTS",
-      "bucket_name": "pear-minimal-starter-inputs",
+      "bucket_name": "pear-presentation-inputs",
     },
   ],
 }

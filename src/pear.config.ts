@@ -1,7 +1,7 @@
 export const pearConfig = {
-  appName: "My execution app",
-  domainId: "starter",
-  actorId: "demo-user",
+  appName: "PEAR Presentation",
+  domainId: "presentation",
+  actorId: "demo-presenter",
   apiBaseUrl: import.meta.env.VITE_PEAR_API_URL || window.location.origin,
 } as const;
 
