@@ -6,9 +6,7 @@ import {
   type PresentationNormalizedInput,
 } from "./domain.js";
 
-function aggregateSourceRefs(
-  tasks: Array<{ sourceRefs: SourceReference[] }>,
-): SourceReference[] {
+function aggregateSourceRefs(tasks: Array<{ sourceRefs: SourceReference[] }>): SourceReference[] {
   const seen = new Set<string>();
   const refs: SourceReference[] = [];
   for (const task of tasks) {
@@ -144,4 +142,3 @@ export function buildPresentationPlan(
     steps,
   };
 }
-

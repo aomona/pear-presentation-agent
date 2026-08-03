@@ -17,7 +17,8 @@ export function PresentationAudiencePage({ sessionId }: { sessionId: string }) {
   }, [sessionId]);
 
   if (deck.isLoading) return <main className="presentation-loading">読み込み中…</main>;
-  if (deck.isError) return <main className="presentation-loading error-message">{deck.error.message}</main>;
+  if (deck.isError)
+    return <main className="presentation-loading error-message">{deck.error.message}</main>;
   const slide = deck.data?.slides[playback.index];
   if (!slide) return <main className="presentation-loading">表示するスライドがありません。</main>;
 
@@ -26,7 +27,9 @@ export function PresentationAudiencePage({ sessionId }: { sessionId: string }) {
       <article className="presented-slide">
         <h1>{slide.title}</h1>
         <ul>
-          {slide.bullets.map((bullet, index) => <li key={`${slide.id}-${index}`}>{bullet}</li>)}
+          {slide.bullets.map((bullet, index) => (
+            <li key={`${slide.id}-${index}`}>{bullet}</li>
+          ))}
         </ul>
       </article>
     </main>

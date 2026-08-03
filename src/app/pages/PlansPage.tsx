@@ -64,14 +64,20 @@ export function PlansPage() {
             {creating ? "作成中…" : "新規作成"}
           </button>
         </div>
-        {error && <p className="error-message" role="alert">{error}</p>}
+        {error && (
+          <p className="error-message" role="alert">
+            {error}
+          </p>
+        )}
       </form>
 
       <div className="plan-grid" aria-live="polite">
         {plans.isLoading && <div className="panel muted">読み込み中…</div>}
         {plans.isError && <div className="panel error-message">{plans.error.message}</div>}
         {plans.data?.length === 0 && (
-          <div className="panel empty-state">まだプレゼンテーションがありません。最初の1件を作成してください。</div>
+          <div className="panel empty-state">
+            まだプレゼンテーションがありません。最初の1件を作成してください。
+          </div>
         )}
         {plans.data?.map((plan) => (
           <a className="plan-card" href={links.input(plan.id)} key={plan.id}>

@@ -7,7 +7,15 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/health", "/plans", "/plans/*", "/sessions", "/sessions/*", "/agents/*", "/presentation/drafts"],
+    "run_worker_first": [
+      "/health",
+      "/plans",
+      "/plans/*",
+      "/sessions",
+      "/sessions/*",
+      "/agents/*",
+      "/presentation/drafts",
+    ],
   },
   "durable_objects": {
     "bindings": [

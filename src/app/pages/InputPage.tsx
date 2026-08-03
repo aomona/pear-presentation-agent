@@ -119,22 +119,53 @@ export function InputPage({ planId }: { planId: string }) {
 
       <div className="panel form-stack">
         <label htmlFor="purpose">目的</label>
-        <textarea id="purpose" value={purpose} onChange={(event) => setPurpose(event.target.value)} rows={3} />
+        <textarea
+          id="purpose"
+          value={purpose}
+          onChange={(event) => setPurpose(event.target.value)}
+          rows={3}
+        />
         <label htmlFor="audience">対象者</label>
-        <input id="audience" value={audience} onChange={(event) => setAudience(event.target.value)} />
+        <input
+          id="audience"
+          value={audience}
+          onChange={(event) => setAudience(event.target.value)}
+        />
         <div className="form-grid two-columns">
           <label>
             発表時間（分）
-            <input type="number" min={1} max={480} value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))} />
+            <input
+              type="number"
+              min={1}
+              max={480}
+              value={durationMinutes}
+              onChange={(event) => setDurationMinutes(Number(event.target.value))}
+            />
           </label>
           <label>
             スライド枚数（任意）
-            <input type="number" min={1} max={200} value={slideCount} onChange={(event) => setSlideCount(event.target.value)} placeholder="自動" />
+            <input
+              type="number"
+              min={1}
+              max={200}
+              value={slideCount}
+              onChange={(event) => setSlideCount(event.target.value)}
+              placeholder="自動"
+            />
           </label>
         </div>
         <label htmlFor="context">補足</label>
-        <textarea id="context" value={context} onChange={(event) => setContext(event.target.value)} rows={4} />
-        {!compileInput.success && <p className="error-message" role="alert">目的・対象者・時間を確認してください。</p>}
+        <textarea
+          id="context"
+          value={context}
+          onChange={(event) => setContext(event.target.value)}
+          rows={4}
+        />
+        {!compileInput.success && (
+          <p className="error-message" role="alert">
+            目的・対象者・時間を確認してください。
+          </p>
+        )}
       </div>
 
       {clarification && (
@@ -143,10 +174,22 @@ export function InputPage({ planId }: { planId: string }) {
           {clarification.questions.map((item) => (
             <label key={item.id}>
               {item.question}
-              <textarea value={answers[item.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [item.id]: event.target.value }))} />
+              <textarea
+                value={answers[item.id] ?? ""}
+                onChange={(event) =>
+                  setAnswers((current) => ({ ...current, [item.id]: event.target.value }))
+                }
+              />
             </label>
           ))}
-          <button type="button" disabled={compiler.status === "loading" || clarification.questions.some((item) => !(answers[item.id] ?? "").trim())} onClick={() => void continueCompile()}>
+          <button
+            type="button"
+            disabled={
+              compiler.status === "loading" ||
+              clarification.questions.some((item) => !(answers[item.id] ?? "").trim())
+            }
+            onClick={() => void continueCompile()}
+          >
             回答して続ける
           </button>
         </div>
@@ -161,11 +204,22 @@ export function InputPage({ planId }: { planId: string }) {
       )}
 
       <div className="button-row end">
-        <a className="button secondary" href={links.plans()}>一覧へ戻る</a>
-        <button type="button" className="secondary-button" disabled={!compileInput.success || manualCreating} onClick={() => void createManually()}>
+        <a className="button secondary" href={links.plans()}>
+          一覧へ戻る
+        </a>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={!compileInput.success || manualCreating}
+          onClick={() => void createManually()}
+        >
           {manualCreating ? "準備中…" : "手動で作成"}
         </button>
-        <button type="button" disabled={!compileInput.success || compiler.status === "loading"} onClick={() => void compile()}>
+        <button
+          type="button"
+          disabled={!compileInput.success || compiler.status === "loading"}
+          onClick={() => void compile()}
+        >
           {compiler.status === "loading" ? "アウトラインを作成中…" : "AIでアウトラインを作成"}
         </button>
       </div>

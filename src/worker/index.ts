@@ -21,11 +21,7 @@ import {
   type ReplanGeneratePatchInput,
   type ReplanRuntime,
 } from "@pear-agent/cloudflare";
-import {
-  executionGoalSchema,
-  executionPlanSchema,
-  replanAssessmentSchema,
-} from "@pear-agent/core";
+import { executionGoalSchema, executionPlanSchema, replanAssessmentSchema } from "@pear-agent/core";
 import { generateText, Output } from "ai";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 
@@ -40,7 +36,9 @@ export { ExecutionSessionAgent };
 
 type PresentationEnv = PearEnv & { PEAR_INSECURE_ALLOW_ALL?: string };
 
-function createPresentationDraftGenerator(env: PresentationEnv): PresentationDraftGenerator | undefined {
+function createPresentationDraftGenerator(
+  env: PresentationEnv,
+): PresentationDraftGenerator | undefined {
   if (!env.GEMINI_API_KEY) return undefined;
   const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY });
   const model = google(DEFAULT_GEMINI_TEXT_MODEL);
@@ -172,7 +170,10 @@ function createPresentationReplanRuntime(env: PearEnv): ReplanRuntime {
   };
 }
 
-export class PlanCompileWorkflow extends WorkflowEntrypoint<PresentationEnv, PlanCompileWorkflowParams> {
+export class PlanCompileWorkflow extends WorkflowEntrypoint<
+  PresentationEnv,
+  PlanCompileWorkflowParams
+> {
   async run(event: Readonly<WorkflowEvent<PlanCompileWorkflowParams>>, step: WorkflowStep) {
     try {
       return await step.do(
@@ -254,10 +255,7 @@ function createPresentationWorker(authorize: AuthorizeFn) {
 const lockedWorker = createPresentationWorker(denyAllAuthorize);
 const localDevelopmentWorker = createPresentationWorker(allowAllAuthorize);
 
-async function handlePresentationDrafts(
-  request: Request,
-  env: PresentationEnv,
-): Promise<Response> {
+async function handlePresentationDrafts(request: Request, env: PresentationEnv): Promise<Response> {
   try {
     const body = await request.json().catch(() => ({}));
     const parseResult = presentationNormalizedInputSchema.safeParse(body);
@@ -269,10 +267,10 @@ async function handlePresentationDrafts(
     }
     const generator = createPresentationDraftGenerator(env);
     if (!generator) {
-      return new Response(
-        JSON.stringify({ error: "Gemini API key is not configured" }),
-        { status: 503, headers: { "content-type": "application/json" } },
-      );
+      return new Response(JSON.stringify({ error: "Gemini API key is not configured" }), {
+        status: 503,
+        headers: { "content-type": "application/json" },
+      });
     }
     const slides = await generator.generateDrafts(parseResult.data);
     return new Response(JSON.stringify({ slides }), {
@@ -281,10 +279,10 @@ async function handlePresentationDrafts(
     });
   } catch (error) {
     console.error("Draft generation failed", error);
-    return new Response(
-      JSON.stringify({ error: "Draft generation failed" }),
-      { status: 500, headers: { "content-type": "application/json" } },
-    );
+    return new Response(JSON.stringify({ error: "Draft generation failed" }), {
+      status: 500,
+      headers: { "content-type": "application/json" },
+    });
   }
 }
 
@@ -293,16 +291,16 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/presentation/drafts") {
       if (request.method !== "POST") {
-        return new Response(
-          JSON.stringify({ error: "Method not allowed" }),
-          { status: 405, headers: { "content-type": "application/json" } },
-        );
+        return new Response(JSON.stringify({ error: "Method not allowed" }), {
+          status: 405,
+          headers: { "content-type": "application/json" },
+        });
       }
       if (env.PEAR_INSECURE_ALLOW_ALL !== "true") {
-        return new Response(
-          JSON.stringify({ error: "Authorization is not configured" }),
-          { status: 401, headers: { "content-type": "application/json" } },
-        );
+        return new Response(JSON.stringify({ error: "Authorization is not configured" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
       }
       return handlePresentationDrafts(request, env);
     }
