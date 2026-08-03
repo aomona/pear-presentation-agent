@@ -1,73 +1,136 @@
 import { defineAiDomain, sourceReferenceSchema } from "@pear-agent/core";
 import { z } from "zod";
 
-export const starterCompileInputSchema = z.object({
-  request: z.string().trim().min(1).max(20_000),
+export const presentationCompileInputSchema = z.object({
+  purpose: z.string().trim().min(1).max(10_000),
+  audience: z.string().trim().min(1).max(5_000),
+  durationMinutes: z.number().int().min(1).max(480),
+  context: z.string().trim().min(1).max(20_000).optional(),
+  slideCount: z.number().int().min(1).max(200).optional(),
 });
 
-export const starterNormalizedInputSchema = z.object({
+const slideSchema = z.object({
+  id: z.string().min(1),
   title: z.string().trim().min(1),
-  tasks: z
-    .array(
-      z.object({
-        title: z.string().trim().min(1),
-        description: z.string().trim().min(1),
-        estimatedDurationSeconds: z.number().int().positive(),
-        sourceRefs: z.array(sourceReferenceSchema).min(1),
-      }),
-    )
-    .min(1),
-  constraints: z.array(z.string()).default([]),
+  bullets: z.array(z.string().trim().min(1)),
+  speakerNotes: z.string().trim().min(1).optional(),
+  isManualEdit: z.boolean().default(false),
 });
 
-export type StarterNormalizedInput = z.output<typeof starterNormalizedInputSchema>;
+const productionTaskSchema = z.object({
+  title: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+  sourceRefs: z.array(sourceReferenceSchema).min(1),
+});
 
-export const starterDomain = defineAiDomain({
-  id: "starter",
+export const presentationNormalizedInputSchema = z.object({
+  deckTitle: z.string().trim().min(1),
+  brief: z.string().trim().min(1),
+  purpose: z.string().trim().min(1),
+  audience: z.string().trim().min(1),
+  durationMinutes: z.number().int().min(1).max(480),
+  context: z.string().trim().min(1).optional(),
+  slideCount: z.number().int().min(1).max(200).optional(),
+  slides: z.array(slideSchema),
+  productionTasks: z.array(productionTaskSchema).min(1),
+});
+
+export type PresentationNormalizedInput = z.output<typeof presentationNormalizedInputSchema>;
+
+const stepDataSchema = z.object({
+  phase: z.enum(["brief", "outline", "drafting", "review", "rehearsal"]),
+  deliverable: z.string().trim().min(1),
+});
+
+const worldStateSchema = z.object({
+  currentPhase: z.string().optional(),
+  slidesCompleted: z.number().int().nonnegative().default(0),
+  totalSlides: z.number().int().nonnegative().default(0),
+  notes: z.array(z.string().trim().min(1)).default([]),
+});
+
+const eventsSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("constraint_changed"), note: z.string().trim().min(1) }),
+  z.object({
+    type: z.literal("outline_updated"),
+    slides: z.array(slideSchema.pick({ id: true, title: true })).min(1),
+  }),
+  z.object({
+    type: z.literal("progress_reported"),
+    phase: z.string().min(1),
+    completedSlides: z.number().int().nonnegative(),
+    totalSlides: z.number().int().nonnegative(),
+  }),
+]);
+
+export const presentationDomain = defineAiDomain({
+  id: "presentation",
   version: 1,
   schemas: {
-    compileInput: starterCompileInputSchema,
-    normalizedInput: starterNormalizedInputSchema,
-    stepData: z.object({ task: z.string().min(1) }),
-    worldState: z.object({ notes: z.array(z.string()) }),
-    events: z.discriminatedUnion("type", [
-      z.object({ type: z.literal("constraint_changed"), note: z.string().min(1) }),
-    ]),
+    compileInput: presentationCompileInputSchema,
+    normalizedInput: presentationNormalizedInputSchema,
+    stepData: stepDataSchema,
+    worldState: worldStateSchema,
+    events: eventsSchema,
   },
   interpretation: {
     instructions:
-      "Turn all source material and the user's request into a concise task model. Ask only when an ambiguity materially changes execution.",
+      "ユーザーのプレゼンテーション要求を構造化されたデッキモデルに解釈してください。目的、対象者、所要時間、および任意の制約条件を抽出してください。デッキタイトル、ナラティブブリーフ、安定したIDを持つ順序付きスライドリスト、およびソース出典を持つ制作タスクを生成してください。isManualEdit=trueでマークされた手動編集スライドは内容とIDを保持してください。アウトラインまたはメッセージング戦略に実質的な影響を与える曖昧性がある場合のみ、補足質問を行ってください。",
   },
   planning: {
     instructions:
-      "Create a practical executable DAG. Parallelize independent tasks and cite source provenance on every step.",
+      "ブリーフ作成、アウトライン作成、ドラフト作成、レビュー、リハーサルをカバーする実用的な制作DAGを構築してください。すべてのステップで人間の実行者を使用してください。アウトラインがサポートする場合は、独立したドラフト作成作業を並列化してください。すべてのステップでソース出典を引用してください。ステップは制作フェーズを表し、個別のスライドではありません。",
     objectives: [
-      "Make the next action obvious",
-      "Respect constraints",
-      "Keep the plan easy to revise",
+      "次の制作フェーズを明確にする",
+      "制約条件と所要時間を尊重する",
+      "手動編集とソース出典を保持する",
     ],
-    validatePlan(plan) {
-      const issues = plan.steps.flatMap((step) =>
-        step.sourceRefs?.length ? [] : [`Step ${step.id} has no source provenance`],
-      );
+    validatePlan(plan, _normalizedInput) {
+      const issues: string[] = [];
+
+      plan.steps.forEach((step) => {
+        if (!step.sourceRefs?.length) {
+          issues.push(`Step ${step.id} has no source provenance`);
+        }
+        if (step.executor.type !== "human") {
+          issues.push(`Step ${step.id} must use a human executor`);
+        }
+      });
+
+      if (plan.metadata?.domainId !== "presentation") {
+        issues.push("Plan metadata must specify domainId: presentation");
+      }
+      if (plan.metadata?.domainVersion !== 1) {
+        issues.push("Plan metadata must specify domainVersion: 1");
+      }
+
+      const phases = new Set(plan.steps.map((s) => s.domainData.phase));
+      const requiredPhases = ["brief", "outline", "drafting", "review", "rehearsal"] as const;
+      const missingPhases = requiredPhases.filter((p) => !phases.has(p));
+      if (missingPhases.length) {
+        issues.push(`Missing production phases: ${missingPhases.join(", ")}`);
+      }
+
       return {
-        valid: plan.steps.length > 0 && issues.length === 0,
-        issues: plan.steps.length > 0 ? issues : ["Plan must contain steps", ...issues],
+        valid: plan.steps.length > 0 && issues.length === 0 && missingPhases.length === 0,
+        issues: plan.steps.length > 0 ? issues : ["Plan must contain production steps", ...issues],
       };
     },
   },
   replanning: {
     instructions:
-      "Preserve completed work and update only the steps affected by new facts or constraints.",
+      "完了した作業と手動編集を保持してください。新しい事実や制約条件の影響を受けるステップのみを更新してください。手動編集されたスライドがある場合は、その内容とIDを保持してください。破壊的な変更を行う前に明示的な確認を要求してください。",
     defaultMode: "confirm",
     reconcileWorldState(_plan, worldState) {
       return worldState;
     },
   },
   realtime: {
-    instructions: "Guide the current step concisely and confirm low-confidence state changes.",
+    instructions:
+      "現在の制作フェーズを簡潔に日本語でガイドしてください。低信頼度の状態変更を確認し、提案された更新によって影響を受ける可能性のある手動編集をフラグ付けしてください。",
     defaultLocale: "ja-JP",
   },
   capabilities: [],
   completionPolicy: "automatic",
 });
+

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { usePearContext } from "@pear-agent/react";
 
-import { buildStarterGoal } from "../../domain/plan";
+import { buildPresentationGoal } from "../../domain/plan";
 import { pearConfig } from "../../pear.config";
 import { links } from "../navigation";
 
@@ -24,7 +24,7 @@ export function PlansPage() {
     try {
       const artifact = await client.createPlan({
         domainId: pearConfig.domainId,
-        goal: buildStarterGoal(cleanTitle),
+        goal: buildPresentationGoal(cleanTitle),
         title: cleanTitle,
       });
       window.location.hash = links.input(artifact.id).slice(1);

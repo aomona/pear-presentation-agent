@@ -20,40 +20,40 @@ import {
 import { executionGoalSchema, executionPlanSchema } from "@pear-agent/core";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 
-import { starterDomain, starterNormalizedInputSchema } from "../domain/domain.js";
-import { buildStarterPlan } from "../domain/plan.js";
+import { presentationDomain, presentationNormalizedInputSchema } from "../domain/domain.js";
+import { buildPresentationPlan } from "../domain/plan.js";
 
 export { ExecutionSessionAgent };
 
-type StarterEnv = PearEnv & { PEAR_INSECURE_ALLOW_ALL?: string };
+type PresentationEnv = PearEnv & { PEAR_INSECURE_ALLOW_ALL?: string };
 
-function createStarterCompileRuntime(env: StarterEnv) {
+function createPresentationCompileRuntime(env: PresentationEnv) {
   if (!env.GEMINI_API_KEY) return undefined;
   const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY });
   const model = google(DEFAULT_GEMINI_TEXT_MODEL);
   return createAiPlanCompiler({
-    domainVersion: starterDomain.version,
-    interpretationInstructions: starterDomain.interpretation.instructions,
-    planningInstructions: starterDomain.planning.instructions,
-    planningObjectives: starterDomain.planning.objectives,
+    domainVersion: presentationDomain.version,
+    interpretationInstructions: presentationDomain.interpretation.instructions,
+    planningInstructions: presentationDomain.planning.instructions,
+    planningObjectives: presentationDomain.planning.objectives,
     interpreter: createAiSourceInterpreter({
       model,
-      normalizedInputSchema: starterDomain.schemas.normalizedInput,
+      normalizedInputSchema: presentationDomain.schemas.normalizedInput,
     }),
-    planner: createAiPlanGenerator({ model, stepDataSchema: starterDomain.schemas.stepData }),
-    validateCompileInput: (input) => starterDomain.schemas.compileInput.parse(input),
-    validateNormalizedInput: (input) => starterDomain.schemas.normalizedInput.parse(input),
+    planner: createAiPlanGenerator({ model, stepDataSchema: presentationDomain.schemas.stepData }),
+    validateCompileInput: (input) => presentationDomain.schemas.compileInput.parse(input),
+    validateNormalizedInput: (input) => presentationDomain.schemas.normalizedInput.parse(input),
     async validatePlan({ plan, normalizedInput }) {
-      const validation = await starterDomain.planning.validatePlan(
-        executionPlanSchema(starterDomain.schemas.stepData).parse(plan),
-        starterDomain.schemas.normalizedInput.parse(normalizedInput),
+      const validation = await presentationDomain.planning.validatePlan(
+        executionPlanSchema(presentationDomain.schemas.stepData).parse(plan),
+        presentationDomain.schemas.normalizedInput.parse(normalizedInput),
       );
       if (!validation.valid) throw new Error(validation.issues.join("; "));
     },
   });
 }
 
-export class PlanCompileWorkflow extends WorkflowEntrypoint<StarterEnv, PlanCompileWorkflowParams> {
+export class PlanCompileWorkflow extends WorkflowEntrypoint<PresentationEnv, PlanCompileWorkflowParams> {
   async run(event: Readonly<WorkflowEvent<PlanCompileWorkflowParams>>, step: WorkflowStep) {
     try {
       return await step.do(
@@ -63,7 +63,7 @@ export class PlanCompileWorkflow extends WorkflowEntrypoint<StarterEnv, PlanComp
           timeout: "30 minutes",
         },
         async () => {
-          const runtime = createStarterCompileRuntime(this.env);
+          const runtime = createPresentationCompileRuntime(this.env);
           if (!runtime) throw new Error("GEMINI_API_KEY is not configured");
           const result = await runPlanCompileJob({
             env: this.env,
@@ -94,17 +94,17 @@ const denyAllAuthorize: AuthorizeFn = () => {
   );
 };
 
-function createStarterWorker(authorize: AuthorizeFn) {
+function createPresentationWorker(authorize: AuthorizeFn) {
   return createPearWorker({
     authorize,
-    realtimeInstructions: starterDomain.realtime.instructions,
-    realtimeLocale: starterDomain.realtime.defaultLocale,
+    realtimeInstructions: presentationDomain.realtime.instructions,
+    realtimeLocale: presentationDomain.realtime.defaultLocale,
     // Explicit deterministic adapter for tests and direct legacy session creation.
     planGenerator: {
       async generatePlan(input) {
-        return buildStarterPlan(
+        return buildPresentationPlan(
           executionGoalSchema.parse(input.goal),
-          starterNormalizedInputSchema.parse(input.normalizedInput),
+          presentationNormalizedInputSchema.parse(input.normalizedInput),
         );
       },
     },
@@ -114,29 +114,29 @@ function createStarterWorker(authorize: AuthorizeFn) {
         const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY });
         return createAiPlanImprover({
           model: google(DEFAULT_GEMINI_TEXT_MODEL),
-          stepDataSchema: starterDomain.schemas.stepData,
-          instructions: starterDomain.planning.instructions,
+          stepDataSchema: presentationDomain.schemas.stepData,
+          instructions: presentationDomain.planning.instructions,
         });
       },
       async validatePlanEdit({ plan, normalizedInput }) {
-        const validation = await starterDomain.planning.validatePlan(
-          executionPlanSchema(starterDomain.schemas.stepData).parse(plan),
-          starterDomain.schemas.normalizedInput.parse(normalizedInput),
+        const validation = await presentationDomain.planning.validatePlan(
+          executionPlanSchema(presentationDomain.schemas.stepData).parse(plan),
+          presentationDomain.schemas.normalizedInput.parse(normalizedInput),
         );
         if (!validation.valid) throw new Error(validation.issues.join("; "));
       },
       createCompileRuntime(env) {
-        return createStarterCompileRuntime(env);
+        return createPresentationCompileRuntime(env);
       },
     },
   });
 }
 
-const lockedWorker = createStarterWorker(denyAllAuthorize);
-const localDevelopmentWorker = createStarterWorker(allowAllAuthorize);
+const lockedWorker = createPresentationWorker(denyAllAuthorize);
+const localDevelopmentWorker = createPresentationWorker(allowAllAuthorize);
 
 export default {
-  fetch(request: Request, env: StarterEnv, context: ExecutionContext) {
+  fetch(request: Request, env: PresentationEnv, context: ExecutionContext) {
     const worker = env.PEAR_INSECURE_ALLOW_ALL === "true" ? localDevelopmentWorker : lockedWorker;
     return worker.fetch(request, env, context);
   },
