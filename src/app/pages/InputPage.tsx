@@ -84,7 +84,6 @@ export function InputPage({ planId }: { planId: string }) {
             id: crypto.randomUUID(),
             title: "タイトルを入力",
             bullets: [],
-            speakerNotes: "",
             isManualEdit: true,
           },
         ],

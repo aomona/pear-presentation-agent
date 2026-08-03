@@ -1,5 +1,10 @@
 import type { PlanChange } from "@pear-agent/core";
-import { useExecutionSession, usePearContext, useRuntimeSnapshot } from "@pear-agent/react";
+import {
+  PearClientError,
+  useExecutionSession,
+  usePearContext,
+  useRuntimeSnapshot,
+} from "@pear-agent/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { PresentationNormalizedInput } from "../../domain/domain";
@@ -238,7 +243,11 @@ export function ExecutionEditorPage({ sessionId }: { sessionId: string }) {
         setAnnouncement("リプランの変更を確認してください");
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      if (caught instanceof PearClientError && caught.status === 422) {
+        setError("再計画にはGEMINI_API_KEYの設定が必要です。スライド編集と発表は引き続き利用できます。");
+      } else {
+        setError(caught instanceof Error ? caught.message : String(caught));
+      }
     } finally {
       setReplanning(false);
     }
