@@ -35,7 +35,7 @@ export const presentationNormalizedInputSchema = z
     durationMinutes: z.number().int().min(1).max(480),
     context: z.string().trim().min(1).optional(),
     slideCount: z.number().int().min(1).max(200).optional(),
-    slides: z.array(slideSchema),
+    slides: z.array(slideSchema).min(1),
     productionTasks: z.array(productionTaskSchema).min(1),
   })
   .superRefine((value, context) => {
@@ -59,12 +59,17 @@ const stepDataSchema = z.object({
   deliverable: z.string().trim().min(1),
 });
 
-const worldStateSchema = z.object({
-  currentPhase: z.string().optional(),
-  slidesCompleted: z.number().int().nonnegative().default(0),
-  totalSlides: z.number().int().nonnegative().default(0),
-  notes: z.array(z.string().trim().min(1)).default([]),
-});
+const worldStateSchema = z
+  .object({
+    currentPhase: z.string().optional(),
+    slidesCompleted: z.number().int().nonnegative().default(0),
+    totalSlides: z.number().int().nonnegative().default(0),
+    notes: z.array(z.string().trim().min(1)).default([]),
+  })
+  .refine(({ slidesCompleted, totalSlides }) => slidesCompleted <= totalSlides, {
+    message: "slidesCompleted must not exceed totalSlides",
+    path: ["slidesCompleted"],
+  });
 
 const eventsSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("constraint_changed"), note: z.string().trim().min(1) }),
@@ -87,12 +92,17 @@ const eventsSchema = z.discriminatedUnion("type", [
         }
       }),
   }),
-  z.object({
-    type: z.literal("progress_reported"),
-    phase: z.string().min(1),
-    slidesCompleted: z.number().int().nonnegative(),
-    totalSlides: z.number().int().nonnegative(),
-  }),
+  z
+    .object({
+      type: z.literal("progress_reported"),
+      phase: z.string().min(1),
+      slidesCompleted: z.number().int().nonnegative(),
+      totalSlides: z.number().int().nonnegative(),
+    })
+    .refine(({ slidesCompleted, totalSlides }) => slidesCompleted <= totalSlides, {
+      message: "slidesCompleted must not exceed totalSlides",
+      path: ["slidesCompleted"],
+    }),
 ]);
 
 export const presentationDomain = defineAiDomain({
@@ -165,4 +175,3 @@ export const presentationDomain = defineAiDomain({
   capabilities: [],
   completionPolicy: "automatic",
 });
-

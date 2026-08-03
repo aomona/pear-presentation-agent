@@ -28,6 +28,8 @@ export function PlanPage({ planId }: { planId: string }) {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const draggedId = useRef<string | null>(null);
+  const saveGeneration = useRef(0);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     if (!artifact.data?.normalizedInput || deck) return;
@@ -42,15 +44,25 @@ export function PlanPage({ planId }: { planId: string }) {
 
   useEffect(() => {
     if (!dirty || !deck) return;
+    const generation = ++saveGeneration.current;
+    const snapshot = deck;
     setSaveState("saving");
     const timer = window.setTimeout(() => {
-      void client
-        .updatePlan(planId, { normalizedInput: deck, summary: "アウトラインを編集" })
+      saveQueue.current = saveQueue.current
+        .catch(() => undefined)
+        .then(() =>
+          client.updatePlan(planId, {
+            normalizedInput: snapshot,
+            summary: "アウトラインを編集",
+          }),
+        )
         .then(() => {
+          if (generation !== saveGeneration.current) return;
           setDirty(false);
           setSaveState("saved");
         })
         .catch((caught: unknown) => {
+          if (generation !== saveGeneration.current) return;
           setSaveState("error");
           setError(caught instanceof Error ? caught.message : String(caught));
         });
@@ -58,7 +70,9 @@ export function PlanPage({ planId }: { planId: string }) {
     return () => window.clearTimeout(timer);
   }, [client, deck, dirty, planId]);
 
-  function updateDeck(updater: (current: PresentationNormalizedInput) => PresentationNormalizedInput) {
+  function updateDeck(
+    updater: (current: PresentationNormalizedInput) => PresentationNormalizedInput,
+  ) {
     setDeck((current) => (current ? updater(current) : current));
     setDirty(true);
   }
@@ -84,7 +98,10 @@ export function PlanPage({ planId }: { planId: string }) {
   }
 
   function removeSlide(id: string) {
-    updateDeck((current) => ({ ...current, slides: current.slides.filter((slide) => slide.id !== id) }));
+    updateDeck((current) => ({
+      ...current,
+      slides: current.slides.filter((slide) => slide.id !== id),
+    }));
     setSelectedId((current) => (current === id ? null : current));
   }
 
@@ -126,8 +143,12 @@ export function PlanPage({ planId }: { planId: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(deck),
       });
-      const body = (await response.json()) as { slides?: PresentationNormalizedInput["slides"]; error?: string };
-      if (!response.ok || !body.slides) throw new Error(body.error ?? "本文ドラフトを生成できませんでした");
+      const body = (await response.json()) as {
+        slides?: PresentationNormalizedInput["slides"];
+        error?: string;
+      };
+      if (!response.ok || !body.slides)
+        throw new Error(body.error ?? "本文ドラフトを生成できませんでした");
       const next = presentationNormalizedInputSchema.parse({ ...deck, slides: body.slides });
       setDeck(next);
       setDirty(true);
@@ -166,7 +187,8 @@ export function PlanPage({ planId }: { planId: string }) {
 
   if (artifact.isLoading) return <div className="panel muted">アウトラインを読み込み中…</div>;
   if (artifact.isError) return <div className="panel error-message">{artifact.error.message}</div>;
-  if (!deck) return <div className="panel error-message">{error ?? "アウトラインがありません。"}</div>;
+  if (!deck)
+    return <div className="panel error-message">{error ?? "アウトラインがありません。"}</div>;
 
   const selected = deck.slides.find((slide) => slide.id === selectedId) ?? deck.slides[0];
 
@@ -179,46 +201,113 @@ export function PlanPage({ planId }: { planId: string }) {
           <p>構成を確定してから本文ドラフトを生成します。</p>
         </div>
         <span className={`save-status is-${saveState}`} role="status">
-          {saveState === "saving" ? "保存中…" : saveState === "saved" ? "保存済み" : saveState === "error" ? "保存に失敗しました" : ""}
+          {saveState === "saving"
+            ? "保存中…"
+            : saveState === "saved"
+              ? "保存済み"
+              : saveState === "error"
+                ? "保存に失敗しました"
+                : ""}
         </span>
       </div>
 
       <div className="outline-workspace">
         <ol className="outline-list" aria-label="スライド構成">
           {deck.slides.map((slide, index) => (
-            <li key={slide.id} draggable onDragStart={() => { draggedId.current = slide.id; }} onDragOver={(event) => event.preventDefault()} onDrop={() => dropBefore(slide.id)} className={slide.id === selected?.id ? "is-selected" : ""}>
-              <button type="button" className="outline-select" onClick={() => setSelectedId(slide.id)}>
+            <li
+              key={slide.id}
+              draggable
+              onDragStart={() => {
+                draggedId.current = slide.id;
+              }}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={() => dropBefore(slide.id)}
+              className={slide.id === selected?.id ? "is-selected" : ""}
+            >
+              <button
+                type="button"
+                className="outline-select"
+                onClick={() => setSelectedId(slide.id)}
+              >
                 <span className="slide-index">{String(index + 1).padStart(2, "0")}</span>
                 <span>{slide.title}</span>
               </button>
               <div className="mini-actions">
-                <button type="button" aria-label="上へ移動" disabled={index === 0} onClick={() => moveSlide(slide.id, -1)}>↑</button>
-                <button type="button" aria-label="下へ移動" disabled={index === deck.slides.length - 1} onClick={() => moveSlide(slide.id, 1)}>↓</button>
-                <button type="button" className="danger-text" aria-label="削除" onClick={() => removeSlide(slide.id)}>削除</button>
+                <button
+                  type="button"
+                  aria-label="上へ移動"
+                  disabled={index === 0}
+                  onClick={() => moveSlide(slide.id, -1)}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  aria-label="下へ移動"
+                  disabled={index === deck.slides.length - 1}
+                  onClick={() => moveSlide(slide.id, 1)}
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  className="danger-text"
+                  aria-label="削除"
+                  onClick={() => removeSlide(slide.id)}
+                >
+                  削除
+                </button>
               </div>
             </li>
           ))}
-          <li><button type="button" className="add-slide-button" onClick={addSlide}>＋ スライドを追加</button></li>
+          <li>
+            <button type="button" className="add-slide-button" onClick={addSlide}>
+              ＋ スライドを追加
+            </button>
+          </li>
         </ol>
 
         {selected ? (
           <div className="panel form-stack outline-editor">
             <label htmlFor="outline-title">スライドタイトル</label>
-            <input id="outline-title" value={selected.title} onChange={(event) => updateSlide(selected.id, { title: event.target.value })} />
-            <p className="muted">本文と発表者ノートは、構成確定後にAIで生成するか、制作画面で手動入力できます。</p>
+            <input
+              id="outline-title"
+              value={selected.title}
+              onChange={(event) => updateSlide(selected.id, { title: event.target.value })}
+            />
+            <p className="muted">
+              本文と発表者ノートは、構成確定後にAIで生成するか、制作画面で手動入力できます。
+            </p>
           </div>
         ) : (
-          <div className="panel empty-state">スライドがありません。「スライドを追加」で作成してください。</div>
+          <div className="panel empty-state">
+            スライドがありません。「スライドを追加」で作成してください。
+          </div>
         )}
       </div>
 
-      {error && <div className="panel error-message" role="alert">{error}</div>}
+      {error && (
+        <div className="panel error-message" role="alert">
+          {error}
+        </div>
+      )}
       <div className="button-row end">
-        <a className="button secondary" href={links.input(planId)}>ブリーフへ戻る</a>
-        <button type="button" className="secondary-button" disabled={generating || deck.slides.length === 0} onClick={() => void generateDrafts()}>
+        <a className="button secondary" href={links.input(planId)}>
+          ブリーフへ戻る
+        </a>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={generating || deck.slides.length === 0}
+          onClick={() => void generateDrafts()}
+        >
           {generating ? "本文を生成中…" : "本文ドラフトを生成"}
         </button>
-        <button type="button" disabled={starting || deck.slides.length === 0} onClick={() => void startExecution()}>
+        <button
+          type="button"
+          disabled={starting || deck.slides.length === 0}
+          onClick={() => void startExecution()}
+        >
           {starting ? "制作を開始中…" : "構成を確定して制作へ"}
         </button>
       </div>
