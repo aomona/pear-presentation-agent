@@ -1,6 +1,10 @@
 import type { ExecutionGoal, ExecutionPlan, SourceReference } from "@pear-agent/core";
 
-import type { PresentationNormalizedInput } from "./domain.js";
+import {
+  PRESENTATION_DOMAIN_ID,
+  PRESENTATION_DOMAIN_VERSION,
+  type PresentationNormalizedInput,
+} from "./domain.js";
 
 function aggregateSourceRefs(
   tasks: Array<{ sourceRefs: SourceReference[] }>,
@@ -82,7 +86,7 @@ export function buildPresentationPlan(
   });
 
   // 3. Drafting — parallelized into independent chunks where the outline supports it
-  const slideChunks = chunkSlides(input.slides, 5);
+  const slideChunks = input.slides.length > 0 ? chunkSlides(input.slides, 5) : [];
   slideChunks.forEach((chunk, index) => {
     steps.push({
       id: `phase-draft-${index + 1}`,
@@ -108,7 +112,7 @@ export function buildPresentationPlan(
     instructions:
       "すべてのドラフトスライドをレビューしてください。メッセージの整合性、視覚的明確さ、時間配分、対象者への適切性を確認し、必要に応じて修正してください。手動編集されたスライドは特に注意して扱ってください。",
     executor: { type: "human" },
-    after: draftStepIds,
+    after: draftStepIds.length > 0 ? draftStepIds : ["phase-outline"],
     requirements: [],
     estimatedDurationSeconds: 1200,
     timers: [],
@@ -136,7 +140,7 @@ export function buildPresentationPlan(
     version: 1,
     title: input.deckTitle,
     goal,
-    metadata: { domainId: "presentation", domainVersion: 1 },
+    metadata: { domainId: PRESENTATION_DOMAIN_ID, domainVersion: PRESENTATION_DOMAIN_VERSION },
     steps,
   };
 }

@@ -1,6 +1,9 @@
 import { defineAiDomain, sourceReferenceSchema } from "@pear-agent/core";
 import { z } from "zod";
 
+export const PRESENTATION_DOMAIN_ID = "presentation";
+export const PRESENTATION_DOMAIN_VERSION = 1;
+
 export const presentationCompileInputSchema = z.object({
   purpose: z.string().trim().min(1).max(10_000),
   audience: z.string().trim().min(1).max(5_000),
@@ -23,17 +26,31 @@ const productionTaskSchema = z.object({
   sourceRefs: z.array(sourceReferenceSchema).min(1),
 });
 
-export const presentationNormalizedInputSchema = z.object({
-  deckTitle: z.string().trim().min(1),
-  brief: z.string().trim().min(1),
-  purpose: z.string().trim().min(1),
-  audience: z.string().trim().min(1),
-  durationMinutes: z.number().int().min(1).max(480),
-  context: z.string().trim().min(1).optional(),
-  slideCount: z.number().int().min(1).max(200).optional(),
-  slides: z.array(slideSchema),
-  productionTasks: z.array(productionTaskSchema).min(1),
-});
+export const presentationNormalizedInputSchema = z
+  .object({
+    deckTitle: z.string().trim().min(1),
+    brief: z.string().trim().min(1),
+    purpose: z.string().trim().min(1),
+    audience: z.string().trim().min(1),
+    durationMinutes: z.number().int().min(1).max(480),
+    context: z.string().trim().min(1).optional(),
+    slideCount: z.number().int().min(1).max(200).optional(),
+    slides: z.array(slideSchema),
+    productionTasks: z.array(productionTaskSchema).min(1),
+  })
+  .superRefine((value, context) => {
+    const seen = new Set<string>();
+    for (const [index, slide] of value.slides.entries()) {
+      if (seen.has(slide.id)) {
+        context.addIssue({
+          code: "custom",
+          message: `Duplicate slide id: ${slide.id}`,
+          path: ["slides", index, "id"],
+        });
+      }
+      seen.add(slide.id);
+    }
+  });
 
 export type PresentationNormalizedInput = z.output<typeof presentationNormalizedInputSchema>;
 
@@ -53,19 +70,34 @@ const eventsSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("constraint_changed"), note: z.string().trim().min(1) }),
   z.object({
     type: z.literal("outline_updated"),
-    slides: z.array(slideSchema.pick({ id: true, title: true })).min(1),
+    slides: z
+      .array(slideSchema.pick({ id: true, title: true }))
+      .min(1)
+      .superRefine((value, context) => {
+        const seen = new Set<string>();
+        for (const [index, slide] of value.entries()) {
+          if (seen.has(slide.id)) {
+            context.addIssue({
+              code: "custom",
+              message: `Duplicate slide id: ${slide.id}`,
+              path: [index, "id"],
+            });
+          }
+          seen.add(slide.id);
+        }
+      }),
   }),
   z.object({
     type: z.literal("progress_reported"),
     phase: z.string().min(1),
-    completedSlides: z.number().int().nonnegative(),
+    slidesCompleted: z.number().int().nonnegative(),
     totalSlides: z.number().int().nonnegative(),
   }),
 ]);
 
 export const presentationDomain = defineAiDomain({
-  id: "presentation",
-  version: 1,
+  id: PRESENTATION_DOMAIN_ID,
+  version: PRESENTATION_DOMAIN_VERSION,
   schemas: {
     compileInput: presentationCompileInputSchema,
     normalizedInput: presentationNormalizedInputSchema,
@@ -97,11 +129,11 @@ export const presentationDomain = defineAiDomain({
         }
       });
 
-      if (plan.metadata?.domainId !== "presentation") {
-        issues.push("Plan metadata must specify domainId: presentation");
+      if (plan.metadata?.domainId !== PRESENTATION_DOMAIN_ID) {
+        issues.push(`Plan metadata must specify domainId: ${PRESENTATION_DOMAIN_ID}`);
       }
-      if (plan.metadata?.domainVersion !== 1) {
-        issues.push("Plan metadata must specify domainVersion: 1");
+      if (plan.metadata?.domainVersion !== PRESENTATION_DOMAIN_VERSION) {
+        issues.push(`Plan metadata must specify domainVersion: ${PRESENTATION_DOMAIN_VERSION}`);
       }
 
       const phases = new Set(plan.steps.map((s) => s.domainData.phase));
